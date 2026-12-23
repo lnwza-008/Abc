@@ -1,0 +1,170 @@
+
+-- ESP GUI | Roblox Studio
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+
+local LocalPlayer = Players.LocalPlayer
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "ESP_GUI"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+local Frame = Instance.new("Frame")
+Frame.Size = UDim2.new(0, 240, 0, 280)
+Frame.Position = UDim2.new(0, 20, 0.3, 0)
+Frame.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+Frame.Parent = ScreenGui
+
+local Corner = Instance.new("UICorner")
+Corner.CornerRadius = UDim.new(0, 10)
+Corner.Parent = Frame
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, 0, 0, 40)
+Title.BackgroundTransparency = 1
+Title.Text = "ESP SYSTEM"
+Title.TextColor3 = Color3.new(1, 1, 1)
+Title.TextSize = 20
+Title.Font = Enum.Font.GothamBold
+Title.Parent = Frame
+
+local function createButton(name, position, color)
+    local Button = Instance.new("TextButton")
+    Button.Size = UDim2.new(0, 200, 0, 35)
+    Button.Position = UDim2.new(0, 20, 0, position)
+    Button.BackgroundColor3 = color
+    Button.TextColor3 = Color3.new(1, 1, 1)
+    Button.Text = name .. " : OFF"
+    Button.Font = Enum.Font.GothamBold
+    Button.TextSize = 14
+    Button.Parent = Frame
+
+    local Corner = Instance.new("UICorner")
+    Corner.CornerRadius = UDim.new(0, 6)
+    Corner.Parent = Button
+
+    return Button
+end
+
+local PlayerButton = createButton(
+    "PLAYER ESP", 50, Color3.fromRGB(30, 100, 180)
+)
+
+local NPCButton = createButton(
+    "NPC ESP", 95, Color3.fromRGB(180, 50, 50)
+)
+
+local SearchButton = createButton(
+    "SEARCH ESP", 140, Color3.fromRGB(180, 160, 30)
+)
+
+local SearchBox = Instance.new("TextBox")
+SearchBox.Size = UDim2.new(0, 200, 0, 35)
+SearchBox.Position = UDim2.new(0, 20, 0, 190)
+SearchBox.PlaceholderText = "Search object name..."
+SearchBox.Text = ""
+SearchBox.BackgroundColor3 = Color3.fromRGB(45, 45, 50)
+SearchBox.TextColor3 = Color3.new(1, 1, 1)
+SearchBox.Parent = Frame
+
+local playerESP = false
+local npcESP = false
+local searchESP = false
+
+local function addESP(object, color, name)
+    if object == LocalPlayer.Character then return end
+
+    local highlight = object:FindFirstChild("ESP_Highlight")
+
+    if not highlight then
+        highlight = Instance.new("Highlight")
+        highlight.Name = "ESP_Highlight"
+        highlight.Adornee = object
+        highlight.Parent = object
+    end
+
+    highlight.FillTransparency = 1
+    highlight.OutlineColor = color
+    highlight.OutlineTransparency = 0
+end
+
+local function removeESP(object)
+    local highlight = object:FindFirstChild("ESP_Highlight")
+    if highlight then
+        highlight:Destroy()
+    end
+end
+
+local function updateESP()
+
+    -- PLAYER ESP (BLUE)
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character then
+            if playerESP then
+                addESP(player.Character, Color3.fromRGB(0, 150, 255))
+            else
+                removeESP(player.Character)
+            end
+        end
+    end
+
+    -- NPC ESP (RED)
+    for _, object in ipairs(Workspace:GetDescendants()) do
+        if object:IsA("Model")
+            and object:FindFirstChildOfClass("Humanoid") then
+
+            local isPlayer = Players:GetPlayerFromCharacter(object)
+
+            if not isPlayer then
+                if npcESP then
+                    addESP(object, Color3.fromRGB(255, 0, 0))
+                else
+                    removeESP(object)
+                end
+            end
+        end
+    end
+
+    -- SEARCH ESP (YELLOW)
+    for _, object in ipairs(Workspace:GetDescendants()) do
+        if object:IsA("BasePart") or object:IsA("Model") then
+            if searchESP and SearchBox.Text ~= "" then
+                if string.find(
+                    string.lower(object.Name),
+                    string.lower(SearchBox.Text),
+                    1,
+                    true
+                ) then
+                    addESP(object, Color3.fromRGB(255, 230, 0))
+                end
+            else
+                removeESP(object)
+            end
+        end
+    end
+end
+
+PlayerButton.MouseButton1Click:Connect(function()
+    playerESP = not playerESP
+    PlayerButton.Text = "PLAYER ESP : " .. (playerESP and "ON" or "OFF")
+    updateESP()
+end)
+
+NPCButton.MouseButton1Click:Connect(function()
+    npcESP = not npcESP
+    NPCButton.Text = "NPC ESP : " .. (npcESP and "ON" or "OFF")
+    updateESP()
+end)
+
+SearchButton.MouseButton1Click:Connect(function()
+    searchESP = not searchESP
+    SearchButton.Text = "SEARCH ESP : " .. (searchESP and "ON" or "OFF")
+    updateESP()
+end)
+
+SearchBox:GetPropertyChangedSignal("Text"):Connect(updateESP)
+
+while task.wait(1) do
+    updateESP()
+end
