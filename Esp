@@ -1,170 +1,206 @@
-
--- ESP GUI | Roblox Studio
+-- LocalScript: วางใน StarterPlayer > StarterPlayerScripts
 local Players = game:GetService("Players")
-local Workspace = game:GetService("Workspace")
+local UIS = game:GetService("UserInputService")
+local player = Players.LocalPlayer
 
-local LocalPlayer = Players.LocalPlayer
+local BLUE = Color3.fromRGB(0, 140, 255)
+local RED = Color3.fromRGB(255, 50, 50)
+local YELLOW = Color3.fromRGB(255, 220, 0)
+local DARK = Color3.fromRGB(30, 30, 36)
+local GRAY = Color3.fromRGB(60, 60, 70)
 
-local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "ESP_GUI"
-ScreenGui.ResetOnSpawn = false
-ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+local enabled = { player = false, npc = false, search = false }
+local highlights = {} -- [เป้าหมาย] = Highlight
+local running = true
 
-local Frame = Instance.new("Frame")
-Frame.Size = UDim2.new(0, 240, 0, 280)
-Frame.Position = UDim2.new(0, 20, 0.3, 0)
-Frame.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
-Frame.Parent = ScreenGui
+local folder = Instance.new("Folder")
+folder.Name = "ESP_Highlights"
+folder.Parent = workspace
 
-local Corner = Instance.new("UICorner")
-Corner.CornerRadius = UDim.new(0, 10)
-Corner.Parent = Frame
+local gui = Instance.new("ScreenGui")
+gui.Name = "ESP_GUI"
+gui.ResetOnSpawn = false
+gui.Parent = player:WaitForChild("PlayerGui")
 
-local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(1, 0, 0, 40)
-Title.BackgroundTransparency = 1
-Title.Text = "ESP SYSTEM"
-Title.TextColor3 = Color3.new(1, 1, 1)
-Title.TextSize = 20
-Title.Font = Enum.Font.GothamBold
-Title.Parent = Frame
-
-local function createButton(name, position, color)
-    local Button = Instance.new("TextButton")
-    Button.Size = UDim2.new(0, 200, 0, 35)
-    Button.Position = UDim2.new(0, 20, 0, position)
-    Button.BackgroundColor3 = color
-    Button.TextColor3 = Color3.new(1, 1, 1)
-    Button.Text = name .. " : OFF"
-    Button.Font = Enum.Font.GothamBold
-    Button.TextSize = 14
-    Button.Parent = Frame
-
-    local Corner = Instance.new("UICorner")
-    Corner.CornerRadius = UDim.new(0, 6)
-    Corner.Parent = Button
-
-    return Button
+local function make(class, props, parent)
+	local obj = Instance.new(class)
+	for k, v in pairs(props) do obj[k] = v end
+	if obj:IsA("GuiObject") then
+		obj.BorderSizePixel = 0
+		Instance.new("UICorner", obj).CornerRadius = UDim.new(0, 8)
+	end
+	obj.Parent = parent
+	return obj
 end
 
-local PlayerButton = createButton(
-    "PLAYER ESP", 50, Color3.fromRGB(30, 100, 180)
-)
-
-local NPCButton = createButton(
-    "NPC ESP", 95, Color3.fromRGB(180, 50, 50)
-)
-
-local SearchButton = createButton(
-    "SEARCH ESP", 140, Color3.fromRGB(180, 160, 30)
-)
-
-local SearchBox = Instance.new("TextBox")
-SearchBox.Size = UDim2.new(0, 200, 0, 35)
-SearchBox.Position = UDim2.new(0, 20, 0, 190)
-SearchBox.PlaceholderText = "Search object name..."
-SearchBox.Text = ""
-SearchBox.BackgroundColor3 = Color3.fromRGB(45, 45, 50)
-SearchBox.TextColor3 = Color3.new(1, 1, 1)
-SearchBox.Parent = Frame
-
-local playerESP = false
-local npcESP = false
-local searchESP = false
-
-local function addESP(object, color, name)
-    if object == LocalPlayer.Character then return end
-
-    local highlight = object:FindFirstChild("ESP_Highlight")
-
-    if not highlight then
-        highlight = Instance.new("Highlight")
-        highlight.Name = "ESP_Highlight"
-        highlight.Adornee = object
-        highlight.Parent = object
-    end
-
-    highlight.FillTransparency = 1
-    highlight.OutlineColor = color
-    highlight.OutlineTransparency = 0
+local function button(text, pos, size, color, parent)
+	return make("TextButton", {
+		Text = text, Position = pos, Size = size, BackgroundColor3 = color,
+		TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 14,
+	}, parent)
 end
 
-local function removeESP(object)
-    local highlight = object:FindFirstChild("ESP_Highlight")
-    if highlight then
-        highlight:Destroy()
-    end
+-- หน้าต่างหลัก
+local main = make("Frame", {
+	Size = UDim2.fromOffset(240, 220), Position = UDim2.new(0, 20, 0.3, 0),
+	BackgroundColor3 = DARK,
+}, gui)
+
+local title = make("TextLabel", {
+	Text = "  ESP Menu", Size = UDim2.new(1, 0, 0, 36), BackgroundTransparency = 1,
+	TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 16,
+	TextXAlignment = Enum.TextXAlignment.Left, Active = true,
+}, main)
+
+local minBtn = button("-", UDim2.new(1, -68, 0, 4), UDim2.fromOffset(28, 28), GRAY, main)
+local closeBtn = button("X", UDim2.new(1, -34, 0, 4), UDim2.fromOffset(28, 28), Color3.fromRGB(190, 50, 50), main)
+
+local body = make("Frame", {
+	Position = UDim2.fromOffset(0, 36), Size = UDim2.new(1, 0, 1, -36),
+	BackgroundTransparency = 1,
+}, main)
+
+local function toggle(key, label, y, color)
+	local btn = button(label .. ": ปิด", UDim2.fromOffset(10, y), UDim2.new(1, -20, 0, 36), GRAY, body)
+	btn.Activated:Connect(function()
+		enabled[key] = not enabled[key]
+		btn.Text = label .. (enabled[key] and ": เปิด" or ": ปิด")
+		btn.BackgroundColor3 = enabled[key] and color or GRAY
+		btn.TextColor3 = (enabled[key] and key == "search") and Color3.new(0, 0, 0) or Color3.new(1, 1, 1)
+	end)
 end
 
-local function updateESP()
+toggle("player", "ESP Player", 4, BLUE)
+toggle("npc", "ESP NPC", 46, RED)
 
-    -- PLAYER ESP (BLUE)
-    for _, player in ipairs(Players:GetPlayers()) do
-        if player ~= LocalPlayer and player.Character then
-            if playerESP then
-                addESP(player.Character, Color3.fromRGB(0, 150, 255))
-            else
-                removeESP(player.Character)
-            end
-        end
-    end
+local box = make("TextBox", {
+	PlaceholderText = "พิมพ์ชื่อสิ่งของ...", Text = "", ClearTextOnFocus = false,
+	Position = UDim2.fromOffset(10, 92), Size = UDim2.new(1, -20, 0, 36),
+	BackgroundColor3 = Color3.fromRGB(45, 45, 52), TextColor3 = Color3.new(1, 1, 1),
+	Font = Enum.Font.Gotham, TextSize = 14,
+}, body)
 
-    -- NPC ESP (RED)
-    for _, object in ipairs(Workspace:GetDescendants()) do
-        if object:IsA("Model")
-            and object:FindFirstChildOfClass("Humanoid") then
+toggle("search", "ESP Search", 134, YELLOW)
 
-            local isPlayer = Players:GetPlayerFromCharacter(object)
+-- กล่องยืนยันการปิด
+local confirm = make("Frame", {
+	Size = UDim2.fromOffset(260, 120), Position = UDim2.new(0.5, -130, 0.5, -60),
+	BackgroundColor3 = DARK, Visible = false, ZIndex = 10,
+}, gui)
+make("TextLabel", {
+	Text = "แน่ใจไหมที่จะปิด?", Size = UDim2.new(1, 0, 0, 60), BackgroundTransparency = 1,
+	TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 16, ZIndex = 11,
+}, confirm)
+local yes = button("ปิดเลย", UDim2.fromOffset(15, 68), UDim2.fromOffset(110, 38), Color3.fromRGB(190, 50, 50), confirm)
+local no = button("ยกเลิก", UDim2.fromOffset(135, 68), UDim2.fromOffset(110, 38), GRAY, confirm)
+yes.ZIndex, no.ZIndex = 11, 11
 
-            if not isPlayer then
-                if npcESP then
-                    addESP(object, Color3.fromRGB(255, 0, 0))
-                else
-                    removeESP(object)
-                end
-            end
-        end
-    end
-
-    -- SEARCH ESP (YELLOW)
-    for _, object in ipairs(Workspace:GetDescendants()) do
-        if object:IsA("BasePart") or object:IsA("Model") then
-            if searchESP and SearchBox.Text ~= "" then
-                if string.find(
-                    string.lower(object.Name),
-                    string.lower(SearchBox.Text),
-                    1,
-                    true
-                ) then
-                    addESP(object, Color3.fromRGB(255, 230, 0))
-                end
-            else
-                removeESP(object)
-            end
-        end
-    end
-end
-
-PlayerButton.MouseButton1Click:Connect(function()
-    playerESP = not playerESP
-    PlayerButton.Text = "PLAYER ESP : " .. (playerESP and "ON" or "OFF")
-    updateESP()
+local minimized = false
+minBtn.Activated:Connect(function()
+	minimized = not minimized
+	body.Visible = not minimized
+	main.Size = UDim2.fromOffset(240, minimized and 36 or 220)
+	minBtn.Text = minimized and "+" or "-"
+end)
+closeBtn.Activated:Connect(function() confirm.Visible = true end)
+no.Activated:Connect(function() confirm.Visible = false end)
+yes.Activated:Connect(function()
+	running = false
+	folder:Destroy()
+	gui:Destroy()
 end)
 
-NPCButton.MouseButton1Click:Connect(function()
-    npcESP = not npcESP
-    NPCButton.Text = "NPC ESP : " .. (npcESP and "ON" or "OFF")
-    updateESP()
+-- ลากหน้าต่าง (เมาส์และมือถือ)
+local dragInput, dragStart, startPos
+main.Active = true
+main.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragInput, dragStart, startPos = input, input.Position, main.Position
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then dragInput = nil end
+		end)
+	end
 end)
-
-SearchButton.MouseButton1Click:Connect(function()
-    searchESP = not searchESP
-    SearchButton.Text = "SEARCH ESP : " .. (searchESP and "ON" or "OFF")
-    updateESP()
+local moveConn = UIS.InputChanged:Connect(function(input)
+	if dragInput and (input.UserInputType == Enum.UserInputType.MouseMovement or input == dragInput) then
+		local d = input.Position - dragStart
+		main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+	end
 end)
+gui.Destroying:Connect(function() moveConn:Disconnect() end)
 
-SearchBox:GetPropertyChangedSignal("Text"):Connect(updateESP)
+-- หาเป้าหมายทั้งหมด
+local function inCharacter(obj)
+	local m = obj:IsA("Model") and obj or obj:FindFirstAncestorOfClass("Model")
+	while m do
+		if m:FindFirstChildOfClass("Humanoid") then return true end
+		m = m:FindFirstAncestorOfClass("Model")
+	end
+	return false
+end
 
-while task.wait(1) do
-    updateESP()
+local function getTargets()
+	local targets = {}
+	if enabled.player then
+		for _, p in ipairs(Players:GetPlayers()) do
+			if p ~= player and p.Character then targets[p.Character] = BLUE end
+		end
+	end
+
+	local query = string.lower(box.Text)
+	local searching = enabled.search and query ~= ""
+	if not (enabled.npc or searching) then return targets end
+
+	for _, obj in ipairs(workspace:GetDescendants()) do
+		if enabled.npc and obj:IsA("Humanoid") then
+			local model = obj.Parent
+			if model:IsA("Model") and not Players:GetPlayerFromCharacter(model) then
+				targets[model] = RED
+			end
+		end
+		if searching and (obj:IsA("Model") or obj:IsA("BasePart")) and not obj:IsA("Terrain")
+			and string.find(string.lower(obj.Name), query, 1, true) and not inCharacter(obj) then
+			targets[obj] = YELLOW
+		end
+	end
+
+	-- ถ้า Model แม่ถูกไฮไลต์แล้ว ไม่ต้องไฮไลต์ชิ้นส่วนข้างในซ้ำ
+	for obj, color in pairs(targets) do
+		if color == YELLOW then
+			local parent = obj.Parent
+			while parent and parent ~= workspace do
+				if targets[parent] == YELLOW then
+					targets[obj] = nil
+					break
+				end
+				parent = parent.Parent
+			end
+		end
+	end
+	return targets
+end
+
+while running do
+	local targets = getTargets()
+	for obj, h in pairs(highlights) do
+		if not targets[obj] or not obj.Parent or not h.Parent then
+			h:Destroy()
+			highlights[obj] = nil
+		end
+	end
+	for obj, color in pairs(targets) do
+		local h = highlights[obj]
+		if not h and running then
+			h = Instance.new("Highlight")
+			h.Adornee = obj
+			h.FillTransparency = 0.85
+			h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+			h.Parent = folder
+			highlights[obj] = h
+		end
+		if h then
+			h.FillColor, h.OutlineColor = color, color
+		end
+	end
+	task.wait(0.5)
 end
